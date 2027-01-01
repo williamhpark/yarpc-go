@@ -406,3 +406,34 @@ func TestDefaultChooseTimeout(t *testing.T) {
 	_, _, err = list.Choose(ctx, req)
 	assert.NoError(t, err, "expected to choose peer without context deadline")
 }
+
+func TestChooseWaitsForDefaultTimeout(t *testing.T) {
+	tests := []struct {
+		name string
+		opts []Option
+		want time.Duration
+	}{
+		{
+			name: "default",
+			want: 500 * time.Millisecond,
+		},
+		{
+			name: "custom",
+			opts: []Option{DefaultChooseTimeout(50 * time.Millisecond)},
+			want: 50 * time.Millisecond,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			list := New("foo-list", yarpctest.NewFakeTransport(), &mraList{}, tt.opts...)
+			require.NoError(t, list.Start())
+			defer func() { assert.NoError(t, list.Stop()) }()
+
+			start := time.Now()
+			_, _, err := list.Choose(context.Background(), &transport.Request{})
+			require.Error(t, err)
+			assert.GreaterOrEqual(t, time.Since(start), tt.want)
+		})
+	}
+}
