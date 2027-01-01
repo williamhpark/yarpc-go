@@ -171,17 +171,18 @@ func New(name string, transport peer.Transport, implementation Implementation, o
 	}
 
 	return &List{
-		once:               lifecycle.NewOnce(),
-		name:               name,
-		logger:             logger,
-		peers:              make(map[string]*peerFacade, options.capacity),
-		offlinePeers:       make(map[string]peer.Identifier, options.capacity),
-		implementation:     implementation,
-		transport:          transport,
-		noShuffle:          options.noShuffle,
-		failFast:           options.failFast,
-		randSrc:            rand.NewSource(options.seed),
-		peerAvailableEvent: make(chan struct{}, 1),
+		once:                 lifecycle.NewOnce(),
+		name:                 name,
+		logger:               logger,
+		peers:                make(map[string]*peerFacade, options.capacity),
+		offlinePeers:         make(map[string]peer.Identifier, options.capacity),
+		implementation:       implementation,
+		transport:            transport,
+		defaultChooseTimeout: options.defaultChooseTimeout,
+		noShuffle:            options.noShuffle,
+		failFast:             options.failFast,
+		randSrc:              rand.NewSource(options.seed),
+		peerAvailableEvent:   make(chan struct{}, 1),
 	}
 }
 
