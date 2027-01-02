@@ -111,6 +111,12 @@ type handler struct {
 }
 
 func (h handler) Handle(ctx ncontext.Context, call *tchannel.InboundCall) {
+	// Existing handlers read the arguments and write the response themselves,
+	// so pass the call on before YARPC does either.
+	if m, ok := h.existing[call.MethodString()]; ok {
+		m.Handle(ctx, call)
+		return
+	}
 	h.handle(ctx, tchannelCall{call})
 }
 
@@ -220,15 +226,6 @@ func (h handler) callHandler(ctx context.Context, call inboundCall, responseWrit
 
 	spec, err := h.router.Choose(ctx, treq)
 	if err != nil {
-		if yarpcerrors.FromError(err).Code() != yarpcerrors.CodeUnimplemented {
-			return err
-		}
-		if tcall, ok := call.(tchannelCall); !ok {
-			if m, ok := h.existing[call.MethodString()]; ok {
-				m.Handle(ctx, tcall.InboundCall)
-				return nil
-			}
-		}
 		return err
 	}
 

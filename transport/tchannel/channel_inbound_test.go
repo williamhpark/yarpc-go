@@ -139,6 +139,63 @@ func TestChannelInboundExistingMethods(t *testing.T) {
 	assert.Equal(t, arg, resp, "Response mismatch")
 }
 
+func TestChannelInboundExistingAndYARPCMethods(t *testing.T) {
+	ch, err := tchannel.NewChannel("foo", nil)
+	require.NoError(t, err)
+	tjson.Register(ch, tjson.Handlers{
+		"existing": func(tjson.Context, map[string]string) (map[string]string, error) {
+			return map[string]string{"from": "tchannel"}, nil
+		},
+		"both": func(tjson.Context, map[string]string) (map[string]string, error) {
+			return map[string]string{"from": "tchannel"}, nil
+		},
+	}, nil)
+
+	x, err := NewChannelTransport(WithChannel(ch), ListenAddr("127.0.0.1:0"))
+	require.NoError(t, err)
+
+	fromYARPC := func(context.Context, map[string]string) (map[string]string, error) {
+		return map[string]string{"from": "yarpc"}, nil
+	}
+	r := yarpc.NewMapRouter("foo")
+	r.Register(json.Procedure("both", fromYARPC))
+	r.Register(json.Procedure("new", fromYARPC))
+
+	i := x.NewInbound()
+	i.SetRouter(r)
+	require.NoError(t, i.Start())
+	defer i.Stop()
+	require.NoError(t, x.Start())
+	defer x.Stop()
+
+	peer := ch.Peers().GetOrAdd(ch.PeerInfo().HostPort)
+	tests := []struct {
+		method   string
+		wantFrom string
+		wantErr  string
+	}{
+		{method: "existing", wantFrom: "tchannel"},
+		{method: "both", wantFrom: "yarpc"},
+		{method: "new", wantFrom: "yarpc"},
+		{method: "unknown", wantErr: `unrecognized procedure "unknown" for service "foo"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.method, func(t *testing.T) {
+			ctx, cancel := tjson.NewContext(testtime.Second)
+			defer cancel()
+
+			var resp map[string]string
+			err := tjson.CallPeer(ctx, peer, "foo", tt.method, map[string]string{"k": "v"}, &resp)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantFrom, resp["from"])
+		})
+	}
+}
+
 func TestChannelInboundMaskedMethods(t *testing.T) {
 	// Create a channel with an existing "echo" method.
 	ch, err := tchannel.NewChannel("foo", nil)

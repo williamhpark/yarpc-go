@@ -158,14 +158,17 @@ func (t *ChannelTransport) start() error {
 		// dispatcher, or its equivalent, calls SetRouter before Start.
 		// This also means that SetRouter should be called on every inbound
 		// before calling Start on any transport or inbound.
-		services := make(map[string]struct{})
+		procedures := make(map[string][]string)
 		for _, p := range t.router.Procedures() {
-			services[p.Service] = struct{}{}
+			procedures[p.Service] = append(procedures[p.Service], p.Name)
 		}
 
-		for s := range services {
+		for s, names := range procedures {
 			sc := t.ch.GetSubChannel(s)
 			existing := sc.GetHandlers()
+			for _, name := range names {
+				delete(existing, name)
+			}
 			sc.SetHandler(handler{
 				existing:                existing,
 				router:                  t.router,
